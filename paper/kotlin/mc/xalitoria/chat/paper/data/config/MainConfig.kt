@@ -7,8 +7,8 @@ import com.charleskorn.kaml.YamlNull
 import com.charleskorn.kaml.YamlScalar
 import com.xalitoria.util.config.DatabaseConfig
 import com.xalitoria.util.config.DatabaseSettings
-import com.xalitoria.util.config.databaseType
 import com.xalitoria.util.redis.RedisConfig
+import java.util.regex.Pattern
 import kotlinx.serialization.InternalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
@@ -20,9 +20,9 @@ import kotlinx.serialization.descriptors.SerialKind
 import kotlinx.serialization.descriptors.buildSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
+import mc.xalitoria.chat.paper.data.config.MainConfig.Database
 import mc.xalitoria.chat.paper.data.config.MainConfig.InteractiveChat
 import mc.xalitoria.chat.paper.modal.ic.Interactives.Token
-import java.util.regex.Pattern
 
 /** Root `config.yml` model for XaliChat on Paper. */
 @Serializable
@@ -248,61 +248,14 @@ data class MainConfig(
     }
 
     /** The shared database settings, plus the name this server goes by in the servers table. */
-    @Serializable
+    @Serializable(with = DatabaseSerializer::class)
     data class Database(
-        @YamlComment("Database types: sqlite, mariadb, mysql or postgresql. Use mariadb for MariaDB: it has its own driver.")
         override val type: String = "sqlite",
-        @YamlComment("Prepended to every table name: letters, digits and underscores. Needs a restart; a new prefix means new, empty tables.")
-        @SerialName("table-prefix")
         override val tablePrefix: String = "xalichat_",
-        @YamlComment("This server's row in the servers table that log rows link to. Use a different name on each server sharing a database.")
-        @SerialName("server-name")
         val serverName: String = "server",
         override val sqlite: DatabaseConfig.Sqlite = DatabaseConfig.Sqlite("xalichat.db"),
-        @YamlComment("MariaDB/MySQL connection settings")
-        override val mysql: DatabaseConfig.Mysql = DatabaseConfig.Mysql(database = "xalichat"),
-        @YamlComment("PostgreSQL connection settings")
-        val postgresql: Postgresql = Postgresql(),
-    ) : DatabaseSettings {
-        /** PostgreSQL connection settings. */
-        @Serializable
-        data class Postgresql(
-            val host: String = "localhost",
-            val port: Int = 5432,
-            val database: String = "xalichat",
-            val username: String = "postgres",
-            val password: String = "",
-            @SerialName("use-ssl")
-            val useSsl: Boolean = false,
-            @SerialName("pool-size")
-            val poolSize: Int = 10,
-        ) {
-            fun jdbcUrl(): String {
-                require(port in 1..65535) { "database.postgresql.port must be between 1 and 65535" }
-                require(isSafeJdbc(host, FORBIDDEN_HOST_CHARS)) { "database.postgresql.host contains forbidden JDBC characters" }
-                require(isSafeJdbc(database, FORBIDDEN_DATABASE_CHARS)) { "database.postgresql.database contains forbidden JDBC characters" }
-                return "jdbc:postgresql://$host:$port/$database?sslmode=${if (useSsl) "verify-full" else "disable"}"
-            }
-        }
-
-        val isPostgresql: Boolean
-            get() = type.trim().lowercase() in POSTGRESQL_TYPES
-
-        val isRemote: Boolean
-            get() = isPostgresql || databaseType.isRemote
-
-        companion object {
-            private val POSTGRESQL_TYPES = setOf("postgresql", "postgres")
-            private const val FORBIDDEN_HOST_CHARS = "/?&#@\\(),=;'\""
-            private const val FORBIDDEN_DATABASE_CHARS = "/?&#@\\(),=;'\":[]"
-
-            private fun isSafeJdbc(value: String, forbidden: String): Boolean {
-                if (value.isBlank()) return false
-                for (c in value) if (c in forbidden || c.isWhitespace() || c.isISOControl()) return false
-                return true
-            }
-        }
-    }
+        override val remote: DatabaseConfig.Remote = DatabaseConfig.Remote(database = "xalichat"),
+    ) : DatabaseSettings
 
     /** Interactive chat token toggles, configurable placeholder lists, snapshot replacements, and custom replacements. */
     @Serializable(with = InteractiveChatSerializer::class)
@@ -627,4 +580,116 @@ object InteractiveChatSerializer : KSerializer<InteractiveChat> {
         ping = decoded.ping?.resolve(InteractiveChat.DEFAULT_PING_PLACEHOLDERS) ?: InteractiveChat.defaultPing(),
         custom = decoded.custom?.mapValues { it.value.resolve() }.orEmpty(),
     )
+}
+
+@Serializable
+private data class DatabaseEncode(
+    @YamlComment(
+        "Database types: sqlite, mariadb, mysql or postgresql (postgres). Use mariadb for MariaDB: it has its own driver.",
+    )
+    val type: String = "sqlite",
+    @YamlComment(
+        "Prepended to every table name: letters, digits and underscores. Needs a restart; a new prefix means new, empty tables.",
+    )
+    @SerialName("table-prefix")
+    val tablePrefix: String = "xalichat_",
+    @YamlComment(
+        "This server's row in the servers table that log rows link to. Use a different name on each server sharing a database.",
+    )
+    @SerialName("server-name")
+    val serverName: String = "server",
+    val sqlite: DatabaseConfig.Sqlite = DatabaseConfig.Sqlite("xalichat.db"),
+    @YamlComment("Remote database connection settings (MariaDB, MySQL or PostgreSQL).")
+    val remote: DatabaseConfig.Remote = DatabaseConfig.Remote(database = "xalichat"),
+)
+
+@Serializable
+private data class DatabaseDecode(
+    val type: String = "sqlite",
+    @SerialName("table-prefix")
+    val tablePrefix: String = "xalichat_",
+    @SerialName("server-name")
+    val serverName: String = "server",
+    val sqlite: DatabaseConfig.Sqlite = DatabaseConfig.Sqlite("xalichat.db"),
+    val remote: DatabaseConfig.Remote? = null,
+    // Legacy XaliChat 1.x fallback keys (configs written before `database.remote` used `mysql:` or `postgresql:`).
+    val mysql: DatabaseConfig.Remote? = null,
+    val postgresql: LegacyPostgresqlDecode? = null,
+) {
+    @Serializable
+    data class LegacyPostgresqlDecode(
+        val host: String = "localhost",
+        val port: Int = 5432,
+        val database: String = "xalichat",
+        val username: String = "postgres",
+        val password: String = "",
+        @SerialName("use-ssl")
+        val useSsl: Boolean = false,
+        @SerialName("pool-size")
+        val poolSize: Int = 10,
+    ) {
+        fun toRemote(): DatabaseConfig.Remote =
+            DatabaseConfig.Remote(
+                host = host,
+                port = port,
+                database = database,
+                username = username,
+                password = password,
+                useSsl = useSsl,
+                poolSize = poolSize,
+            )
+    }
+}
+
+/**
+ * Serializer for [Database] that writes the unified `remote:` block on encode while remaining backwards compatible
+ * with legacy XaliChat `1.x` configs using `mysql:` (or `postgresql:`) on decode.
+ */
+@OptIn(InternalSerializationApi::class)
+object DatabaseSerializer : KSerializer<Database> {
+    private val encodeSerializer = DatabaseEncode.serializer()
+    private val decodeSerializer = DatabaseDecode.serializer()
+    override val descriptor: SerialDescriptor = buildSerialDescriptor("MainConfigDatabase", SerialKind.CONTEXTUAL)
+
+    override fun serialize(encoder: Encoder, value: Database) {
+        encodeSerializer.serialize(
+            encoder,
+            DatabaseEncode(
+                type = value.type,
+                tablePrefix = value.tablePrefix,
+                serverName = value.serverName,
+                sqlite = value.sqlite,
+                remote = value.remote,
+            ),
+        )
+    }
+
+    override fun deserialize(decoder: Decoder): Database =
+        when (decoder) {
+            is YamlInput ->
+                when (val node = decoder.node) {
+                    is YamlNull -> Database()
+                    is YamlMap -> fromDecode(decoder.yaml.decodeFromYamlNode(decodeSerializer, node))
+                    else -> throw SerializationException("database must be a mapping of database settings")
+                }
+            else -> fromDecode(decodeSerializer.deserialize(decoder))
+        }
+
+    private fun fromDecode(decoded: DatabaseDecode): Database {
+        val normalized = decoded.type.trim()
+        val isPg = normalized.equals("postgresql", ignoreCase = true) || normalized.equals("postgres", ignoreCase = true)
+        val remote =
+            decoded.remote
+                ?: (if (isPg) decoded.postgresql?.toRemote() else null)
+                ?: decoded.mysql
+                ?: decoded.postgresql?.toRemote()
+                ?: DatabaseConfig.Remote(database = "xalichat")
+        return Database(
+            type = decoded.type,
+            tablePrefix = decoded.tablePrefix,
+            serverName = decoded.serverName,
+            sqlite = decoded.sqlite,
+            remote = remote,
+        )
+    }
 }

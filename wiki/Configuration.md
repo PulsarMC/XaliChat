@@ -78,7 +78,7 @@ logging:
     enable: false                                                  # Save private messages to the database
 ```
 
-### Multi-Server Network (MariaDB + Redis)
+### Multi-Server Network (MariaDB / MySQL / PostgreSQL + Redis)
 
 Add this to each Paper server's `config.yml`, setting `database.server-name` to match `velocity.toml`:
 
@@ -88,12 +88,12 @@ cross-server-messages: true     # Allow /msg and /reply across Velocity servers
 log-pings: true                 # Notify Plan via Redis when new logs are written
 
 database:
-  type: "mariadb"               # Use "mariadb" for MariaDB, "mysql" for MySQL
+  type: "mariadb"               # "mariadb", "mysql", or "postgresql" ("postgres")
   table-prefix: "xalichat_"     # Shared prefix across all servers
   server-name: "survival"       # Unique name matching velocity.toml
-  mysql:
+  remote:
     host: "10.0.0.10"
-    port: 3306
+    port: 3306                  # 3306 for MariaDB/MySQL, 5432 for PostgreSQL
     database: "xalichat"
     username: "xalichat"
     password: "change-me"
@@ -142,11 +142,11 @@ staff:
   messages: true                # Include PMs for staff with xalichat.messages
 
 database:
-  type: "mariadb"
+  type: "mariadb"               # "mariadb", "mysql", or "postgresql" ("postgres")
   table-prefix: "xalichat_"
-  mysql:
+  remote:
     host: "10.0.0.10"
-    port: 3306
+    port: 3306                  # 3306 for MariaDB/MySQL, 5432 for PostgreSQL
     database: "xalichat"
     username: "xalichat_ro"     # Read-only (SELECT) user
     password: "change-me"
@@ -234,20 +234,13 @@ Expands interactive tags in public chat (and in `/msg`/`/reply` when `private-me
 | `database.table-prefix` | `"xalichat_"` | Restart | Prefix for table names (`[A-Za-z0-9_]*`). Changing it creates fresh empty tables. |
 | `database.server-name` | `"server"` | Restart | Unique name for this server. Match `velocity.toml` and Plan's server name. |
 | `database.sqlite.filename` | `"xalichat.db"` | Restart | SQLite filename inside `plugins/XaliChat/`. |
-| `database.mysql.host` | `"localhost"` | Restart | MariaDB or MySQL host address. |
-| `database.mysql.port` | `3306` | Restart | MariaDB or MySQL port. |
-| `database.mysql.database` | `"xalichat"` | Restart | Database name. |
-| `database.mysql.username` | `"root"` | Restart | Database username. |
-| `database.mysql.password` | `""` | Restart | Database password. |
-| `database.mysql.use-ssl` | `false` | Restart | Turns on TLS (encrypted network traffic) and checks the database server's security certificate and address (`sslMode=verify-full` for MariaDB, `sslMode=VERIFY_IDENTITY` for MySQL) to block impostor servers. |
-| `database.mysql.pool-size` | `10` | Restart | Maximum number of open database connections kept ready. |
-| `database.postgresql.host` | `"localhost"` | Restart | PostgreSQL host address. |
-| `database.postgresql.port` | `5432` | Restart | PostgreSQL port. |
-| `database.postgresql.database` | `"xalichat"` | Restart | PostgreSQL database name. |
-| `database.postgresql.username` | `"postgres"` | Restart | PostgreSQL username. |
-| `database.postgresql.password` | `""` | Restart | PostgreSQL password. |
-| `database.postgresql.use-ssl` | `false` | Restart | Turns on TLS (encrypted network traffic) and verifies the server certificate and hostname (`sslmode=verify-full`). |
-| `database.postgresql.pool-size` | `10` | Restart | Maximum number of open PostgreSQL connections kept ready. |
+| `database.remote.host` | `"localhost"` | Restart | Remote database host address (legacy `database.mysql.*` and `database.postgresql.*` keys are still read as fallbacks). |
+| `database.remote.port` | `3306` | Restart | Remote database port (`3306` for MariaDB/MySQL, `5432` for PostgreSQL). |
+| `database.remote.database` | `"xalichat"` | Restart | Database name. |
+| `database.remote.username` | `"root"` | Restart | Database username (typically `root` for MariaDB/MySQL, `postgres` for PostgreSQL). |
+| `database.remote.password` | `""` | Restart | Database password. |
+| `database.remote.use-ssl` | `false` | Restart | Turns on TLS (encrypted network traffic) and checks the database server's security certificate and address (`sslMode=verify-full` for MariaDB, `sslMode=VERIFY_IDENTITY` for MySQL, `sslmode=verify-full` for PostgreSQL) to block impostor servers. |
+| `database.remote.pool-size` | `10` | Restart | Maximum number of open database connections kept ready. |
 
 ### `redis`
 
@@ -414,17 +407,10 @@ Templates support named placeholders like `{player}`, `{target}`, `{message}`, `
 | `database.type` | `"mariadb"` | Reload | Database driver for reading logs: `mariadb`, `mysql`, `postgresql` (`postgres`), or `sqlite`. |
 | `database.table-prefix` | `"xalichat_"` | Restart | Must match your Paper servers' `database.table-prefix`. |
 | `database.sqlite.filename` | `"xalichat.db"` | Reload | SQLite path inside `plugins/xalichat/` (for standalone proxy testing only). |
-| `database.mysql.host` | `"localhost"` | Reload | Shared MariaDB/MySQL host address. |
-| `database.mysql.port` | `3306` | Reload | Shared MariaDB/MySQL port. |
-| `database.mysql.database` | `"xalichat"` | Reload | The servers' XaliChat database (not Plan's database). |
-| `database.mysql.username` | `"root"` | Reload | Read-only (`SELECT`) database username. |
-| `database.mysql.password` | `""` | Reload | Database password. |
-| `database.mysql.use-ssl` | `false` | Reload | Turns on TLS (encrypted network traffic) and checks the database server's security certificate and address (`sslMode=verify-full` for MariaDB, `sslMode=VERIFY_IDENTITY` for MySQL). |
-| `database.mysql.pool-size` | `3` | Reload | Maximum number of open read-only database connections kept ready. |
-| `database.postgresql.host` | `"localhost"` | Reload | Shared PostgreSQL host address. |
-| `database.postgresql.port` | `5432` | Reload | Shared PostgreSQL port. |
-| `database.postgresql.database` | `"xalichat"` | Reload | The servers' XaliChat PostgreSQL database. |
-| `database.postgresql.username` | `"postgres"` | Reload | Read-only (`SELECT`) PostgreSQL username. |
-| `database.postgresql.password` | `""` | Reload | PostgreSQL password. |
-| `database.postgresql.use-ssl` | `false` | Reload | Turns on TLS (encrypted network traffic) and verifies the server certificate and hostname (`sslmode=verify-full`). |
-| `database.postgresql.pool-size` | `3` | Reload | Maximum number of open read-only PostgreSQL connections kept ready. |
+| `database.remote.host` | `"localhost"` | Reload | Shared database host address (legacy `database.mysql.*` and `database.postgresql.*` keys are still read as fallbacks). |
+| `database.remote.port` | `3306` | Reload | Shared database port (`3306` for MariaDB/MySQL, `5432` for PostgreSQL). |
+| `database.remote.database` | `"xalichat"` | Reload | The servers' XaliChat database (not Plan's database). |
+| `database.remote.username` | `"root"` | Reload | Read-only (`SELECT`) database username. |
+| `database.remote.password` | `""` | Reload | Database password. |
+| `database.remote.use-ssl` | `false` | Reload | Turns on TLS (encrypted network traffic) and checks the database server's security certificate and address (`sslMode=verify-full` for MariaDB, `sslMode=VERIFY_IDENTITY` for MySQL, `sslmode=verify-full` for PostgreSQL). |
+| `database.remote.pool-size` | `3` | Reload | Maximum number of open read-only database connections kept ready. |

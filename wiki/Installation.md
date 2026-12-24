@@ -107,15 +107,15 @@ On a multi-server network, use **MariaDB**, **MySQL**, or **PostgreSQL** so igno
 
 Paper servers need full table permissions (`CREATE`, `ALTER`, `SELECT`, `INSERT`, `UPDATE`, `DELETE`) so they can create and upgrade XaliChat's tables:
 
-**File:** `plugins/XaliChat/config.yml` (MariaDB / MySQL)
+**File:** `plugins/XaliChat/config.yml`
 ```yaml
 database:
-  type: "mariadb"             # Use "mariadb" for MariaDB, or "mysql" for MySQL
+  type: "mariadb"             # "mariadb", "mysql", or "postgresql" ("postgres" also accepted)
   table-prefix: "xalichat_"   # Must match on all servers and Velocity
   server-name: "survival"     # Unique name matching velocity.toml
-  mysql:
+  remote:
     host: "db.example.com"    # Database server address
-    port: 3306                # Default MariaDB/MySQL port
+    port: 3306                # 3306 for MariaDB/MySQL, 5432 for PostgreSQL
     database: "xalichat"      # Database name
     username: "xalichat"      # Account with table-creation and read/write permissions
     password: "change-me"     # Replace with your own strong password
@@ -123,53 +123,25 @@ database:
     pool-size: 10             # Maximum open database connections
 ```
 
-**File:** `plugins/XaliChat/config.yml` (PostgreSQL)
-```yaml
-database:
-  type: "postgresql"          # PostgreSQL driver ("postgres" is also accepted)
-  table-prefix: "xalichat_"   # Must match on all servers and Velocity
-  server-name: "survival"     # Unique name matching velocity.toml
-  postgresql:
-    host: "db.example.com"    # Database server address
-    port: 5432                # Default PostgreSQL port
-    database: "xalichat"      # Database name
-    username: "xalichat"      # Account with table-creation and read/write permissions
-    password: "change-me"     # Replace with your own strong password
-    use-ssl: false            # Set true to require encrypted TLS (sslmode=verify-full)
-    pool-size: 10             # Maximum open database connections
-```
-
 If Plan's web server or XaliStaff history runs on Velocity, point Velocity at the same XaliChat database (not Plan's database). Velocity only reads logs, so a read-only (`SELECT`) database account is enough:
 
-**File:** `plugins/xalichat/config.yml` (MariaDB / MySQL)
+**File:** `plugins/xalichat/config.yml`
 ```yaml
 database:
-  type: "mariadb"
+  type: "mariadb"             # "mariadb", "mysql", or "postgresql" ("postgres")
   table-prefix: "xalichat_"
-  mysql:
+  remote:
     host: "db.example.com"
-    port: 3306
+    port: 3306                # 3306 for MariaDB/MySQL, 5432 for PostgreSQL
     database: "xalichat"
     username: "xalichat_ro"   # Read-only (SELECT) account is enough on Velocity
-    password: "change-me"
+    password: "change-me"     # Replace with your own strong password
     use-ssl: false
     pool-size: 3
 ```
 
-**File:** `plugins/xalichat/config.yml` (PostgreSQL)
-```yaml
-database:
-  type: "postgresql"
-  table-prefix: "xalichat_"
-  postgresql:
-    host: "db.example.com"
-    port: 5432
-    database: "xalichat"
-    username: "xalichat_ro"   # Read-only (SELECT) account is enough on Velocity
-    password: "change-me"
-    use-ssl: false
-    pool-size: 3
-```
+> [!NOTE]
+> Existing XaliChat `1.x` configs that use `database.mysql:` (or `database.postgresql:`) continue to load automatically when `database.remote:` is absent.
 
 ### Database Rules
 

@@ -1,5 +1,9 @@
 package com.xalitoria.chat.logs
 
+import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.uuid.Uuid
+import kotlin.uuid.toJavaUuid
 import org.jetbrains.exposed.v1.core.Column
 import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.LikePattern
@@ -22,9 +26,6 @@ import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.core.rem
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
-import java.util.UUID
-import kotlin.uuid.Uuid
-import kotlin.uuid.toJavaUuid
 
 /** The three logs, which the log page shows as one. [code] prefixes a row's key. */
 enum class LogKind(val code: Char) {
@@ -122,7 +123,9 @@ object LogRepository {
      */
     suspend fun serverInfos(): List<ServerInfo> = try {
         LogStorage.transaction { ServerTable.selectAll().map { ServerInfo(it[ServerTable.name], it[ServerTable.version], it[ServerTable.seen]) } }
-    } catch (e: Exception) {
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
         servers().map { ServerInfo(it, null, null) }
     }
 

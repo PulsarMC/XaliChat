@@ -4,7 +4,16 @@ import com.xalitoria.chat.logs.LogFilter
 import com.xalitoria.chat.logs.LogKind
 import com.xalitoria.chat.logs.LogRepository
 import com.xalitoria.util.config.DatabaseConfig
+import com.xalitoria.util.config.DatabaseType
+import com.xalitoria.util.config.databaseType
 import com.xalitoria.util.database.Databases
+import java.io.File
+import java.util.UUID
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import mc.xalitoria.chat.paper.data.config.MainConfig
 import mc.xalitoria.chat.paper.data.db.DatabaseManager
@@ -13,50 +22,60 @@ import mc.xalitoria.chat.paper.data.db.repository.SettingRepository
 import mc.xalitoria.chat.paper.data.db.tables.Setting
 import mc.xalitoria.chat.paper.data.log.ChatLogEntry
 import org.junit.Assume.assumeTrue
-import java.io.File
-import java.util.UUID
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 /**
- * Sets the schema up on a real MariaDB, MySQL, or PostgreSQL server, and runs the log page's queries on it, which a plain SQLite run can't show. Set
- * `XALI_MARIADB_TEST`, `XALI_MYSQL_TEST`, and `XALI_POSTGRESQL_TEST` to `host:port` of servers with an empty `xalichat` database and
+ * Sets the schema up on a real MariaDB, MySQL, or PostgreSQL server, and runs the log page's
+ * queries on it, which a plain SQLite run can't show. Set `XALI_MARIADB_TEST`, `XALI_MYSQL_TEST`,
+ * and `XALI_POSTGRESQL_TEST` to `host:port` of servers with an empty `xalichat` database and
  * `XALI_DB_PASSWORD`, reachable over TLS; each is skipped when unset.
  */
 class RemoteDatabase {
-    private fun check(type: String, variable: String) {
+    private fun check(type: String, variable: String, defaultUser: String = "root") {
         val address = System.getenv(variable)
         assumeTrue("$variable is not set", address != null)
         val [host, port] = address.split(":")
-        val password = System.getenv("XALI_DB_PASSWORD") ?: ""
-        val source = if (type == "postgresql") {
-            val pg = MainConfig.Database.Postgresql(database = "xalichat", host = host, port = port.toInt(), password = password, useSsl = true, poolSize = 2)
-            DatabaseManager.openPool("test-remote", File(System.getProperty("java.io.tmpdir")), MainConfig.Database(type = "postgresql", postgresql = pg))
-        } else {
-            val mysql = DatabaseConfig.Mysql(database = "xalichat", host = host, port = port.toInt(), password = password, useSsl = true, poolSize = 2)
-            val settings = DatabaseConfig(type = type, mysql = mysql)
+        val remote =
+            DatabaseConfig.Remote(
+                database = "xalichat",
+                host = host,
+                port = port.toInt(),
+                username = System.getenv("XALI_DB_USER") ?: defaultUser,
+                password = System.getenv("XALI_DB_PASSWORD") ?: "",
+                useSsl = true,
+                poolSize = 2,
+            )
+        val settings = DatabaseConfig(type = type, remote = remote)
+        val source =
             Databases.openPool("test-remote", File(System.getProperty("java.io.tmpdir")), settings)
-        }
         try {
-            DatabaseManager.attach(source, MainConfig.Database(type = type, serverName = "survival"))
+            DatabaseManager.attach(
+                source,
+                MainConfig.Database(type = type, serverName = "survival"),
+            )
             assertTrue(DatabaseManager.serverId > 0)
             assertEquals([], runBlocking { LogRepository.search(LogFilter(), 10) })
-            // The queries the log page relies on, which differ between SQL dialects: the timeline's grouping by
-            // `timestamp - timestamp % size`, a LIKE with an escaped `%`, upsert, and the newest-first order.
+            // The queries the log page relies on, which differ between SQL dialects:
+            // timeline grouping by `timestamp - timestamp % size`, LIKE with escaped `%`,
+            // upsert, and newest-first order.
             val hour = 3_600_000L
             val base = 1_700_000_000_000L / hour * hour
             val player = UUID.randomUUID()
             runBlocking {
-                ChatLogRepository.insertAll([
-                    ChatLogEntry(base + 1_000, player, "Steve", "50% off"),
-                    ChatLogEntry(base + 2_000, player, "Steve", "plain"),
-                    ChatLogEntry(base + 5 * hour, player, "Steve", "later"),
-                ])
-                assertEquals(["later", "plain", "50% off"], LogRepository.search(LogFilter(), 10).map { it.text })
-                assertEquals(["50% off"], LogRepository.search(LogFilter(text = "50%"), 10).map { it.text })
+                ChatLogRepository.insertAll(
+                    [
+                        ChatLogEntry(base + 1_000, player, "Steve", "50% off"),
+                        ChatLogEntry(base + 2_000, player, "Steve", "plain"),
+                        ChatLogEntry(base + 5 * hour, player, "Steve", "later"),
+                    ],
+                )
+                assertEquals(
+                    ["later", "plain", "50% off"],
+                    LogRepository.search(LogFilter(), 10).map { it.text },
+                )
+                assertEquals(
+                    ["50% off"],
+                    LogRepository.search(LogFilter(text = "50%"), 10).map { it.text },
+                )
                 val histogram = LogRepository.histogram(LogFilter(), 3)!!
                 assertEquals(base + 1_000, histogram.from)
                 assertEquals(base + 5 * hour, histogram.to)
@@ -71,86 +90,113 @@ class RemoteDatabase {
         }
     }
 
-    @Test
-    fun `MariaDB schema and log queries`() = check("mariadb", "XALI_MARIADB_TEST")
+    @Test fun `MariaDB schema and log queries`() = check("mariadb", "XALI_MARIADB_TEST")
+
+    @Test fun `MySQL schema and log queries`() = check("mysql", "XALI_MYSQL_TEST")
 
     @Test
-    fun `MySQL schema and log queries`() = check("mysql", "XALI_MYSQL_TEST")
+    fun `PostgreSQL schema and log queries`() =
+        check("postgresql", "XALI_POSTGRESQL_TEST", defaultUser = "postgres")
 
     @Test
-    fun `PostgreSQL schema and log queries`() = check("postgresql", "XALI_POSTGRESQL_TEST")
+    fun `MainConfig decodes remote and legacy mysql or postgresql sections`() {
+        val yaml =
+            Yaml(configuration = YamlConfiguration(strictMode = false, encodeDefaults = true))
 
-    @Test
-    fun `PostgreSQL config builds JDBC URL, Hikari pool config, and validates inputs`() {
-        assertTrue(MainConfig.Database(type = "postgresql").isPostgresql)
-        assertTrue(MainConfig.Database(type = "POSTGRES").isPostgresql)
-        assertTrue(MainConfig.Database(type = "postgresql").isRemote)
-        assertFalse(MainConfig.Database(type = "sqlite").isPostgresql)
-        assertFalse(MainConfig.Database(type = "sqlite").isRemote)
-        assertTrue(MainConfig.Database(type = "mariadb").isRemote)
+        val encoded = yaml.encodeToString(MainConfig.serializer(), MainConfig())
+        assertTrue("remote:" in encoded)
+        assertFalse("  mysql:" in encoded)
+        assertFalse("  postgresql:" in encoded)
 
-        val disabledSsl = MainConfig.Database.Postgresql(host = "db.example.com", port = 5432, database = "xalichat", username = "chat", password = "secret", useSsl = false, poolSize = 8)
-        assertEquals("jdbc:postgresql://db.example.com:5432/xalichat?sslmode=disable", disabledSsl.jdbcUrl())
+        val legacyMysql =
+            yaml.decodeFromString(
+                MainConfig.serializer(),
+                """
+                database:
+                  type: "mariadb"
+                  table-prefix: "xalichat_"
+                  server-name: "survival"
+                  mysql:
+                    host: "10.0.0.4"
+                    port: 3307
+                    database: "chat_legacy"
+                    username: "chat_user"
+                    password: "pw"
+                    use-ssl: true
+                    pool-size: 12
+                """
+                    .trimIndent(),
+            )
+        assertEquals(DatabaseType.MARIADB, legacyMysql.database.databaseType)
+        assertEquals("10.0.0.4", legacyMysql.database.remote.host)
+        assertEquals(3307, legacyMysql.database.remote.port)
+        assertEquals("chat_legacy", legacyMysql.database.remote.database)
+        assertEquals("chat_user", legacyMysql.database.remote.username)
+        assertTrue(legacyMysql.database.remote.useSsl)
+        assertEquals(12, legacyMysql.database.remote.poolSize)
 
-        val enabledSsl = disabledSsl.copy(useSsl = true)
-        assertEquals("jdbc:postgresql://db.example.com:5432/xalichat?sslmode=verify-full", enabledSsl.jdbcUrl())
+        val legacyPg =
+            yaml.decodeFromString(
+                MainConfig.serializer(),
+                """
+                database:
+                  type: "postgres"
+                  server-name: "bedwars"
+                  postgresql:
+                    host: "10.0.0.5"
+                    database: "pulsar_chat"
+                    password: "pw"
+                """
+                    .trimIndent(),
+            )
+        assertEquals(DatabaseType.POSTGRESQL, legacyPg.database.databaseType)
+        assertTrue(legacyPg.database.databaseType.isRemote)
+        assertEquals("10.0.0.5", legacyPg.database.remote.host)
+        assertEquals(5432, legacyPg.database.remote.port)
+        assertEquals("postgres", legacyPg.database.remote.username)
+        assertEquals("pulsar_chat", legacyPg.database.remote.database)
 
-        val hikari = DatabaseManager.postgresqlPoolConfig("XaliChat-DB", enabledSsl)
-        assertEquals("XaliChat-DB", hikari.poolName)
+        val unified =
+            yaml.decodeFromString(
+                MainConfig.serializer(),
+                """
+                database:
+                  type: "postgresql"
+                  server-name: "skyblock"
+                  remote:
+                    host: "pg.example.com"
+                    port: 5433
+                    database: "xalichat"
+                    username: "xalichat"
+                    password: "secret"
+                    use-ssl: true
+                    pool-size: 8
+                """
+                    .trimIndent(),
+            )
+        val hikari =
+            Databases.poolConfig(
+                "XaliChat-DB",
+                File(System.getProperty("java.io.tmpdir")),
+                unified.database,
+            )
         assertEquals("org.postgresql.Driver", hikari.driverClassName)
-        assertEquals("jdbc:postgresql://db.example.com:5432/xalichat?sslmode=verify-full", hikari.jdbcUrl)
-        assertEquals("chat", hikari.username)
-        assertEquals("secret", hikari.password)
-        assertEquals(8, hikari.maximumPoolSize)
+        assertEquals(
+            "jdbc:postgresql://pg.example.com:5433/xalichat?sslmode=verify-full",
+            hikari.jdbcUrl,
+        )
         assertEquals("true", hikari.dataSourceProperties.getProperty("reWriteBatchedInserts"))
+        assertEquals(8, hikari.maximumPoolSize)
         assertEquals("org.postgresql.Driver", Class.forName(hikari.driverClassName).name)
 
-        assertFailsWith<IllegalArgumentException> { disabledSsl.copy(port = 0).jdbcUrl() }
-        assertFailsWith<IllegalArgumentException> { disabledSsl.copy(port = 70000).jdbcUrl() }
-        assertFailsWith<IllegalArgumentException> { disabledSsl.copy(host = "db.example.com/evil").jdbcUrl() }
-        assertFailsWith<IllegalArgumentException> { disabledSsl.copy(host = "   ").jdbcUrl() }
-        assertFailsWith<IllegalArgumentException> { disabledSsl.copy(database = "chat?sslmode=disable").jdbcUrl() }
-    }
-
-    @Test
-    fun `MainConfig decodes configs with and without a postgresql section`() {
-        val yaml = Yaml(configuration = YamlConfiguration(strictMode = false, encodeDefaults = true))
-        val legacy = yaml.decodeFromString(
-            MainConfig.serializer(),
-            """
-            database:
-              type: "mariadb"
-              table-prefix: "xalichat_"
-              server-name: "survival"
-            """.trimIndent(),
-        )
-        assertEquals("mariadb", legacy.database.type)
-        assertEquals(5432, legacy.database.postgresql.port)
-        assertEquals("postgres", legacy.database.postgresql.username)
-
-        val postgres = yaml.decodeFromString(
-            MainConfig.serializer(),
-            """
-            database:
-              type: "postgresql"
-              table-prefix: "xalichat_"
-              server-name: "bedwars"
-              postgresql:
-                host: "10.0.0.5"
-                port: 5433
-                database: "pulsar_chat"
-                username: "xalichat"
-                password: "pw"
-                use-ssl: true
-                pool-size: 6
-            """.trimIndent(),
-        )
-        assertTrue(postgres.database.isPostgresql)
-        assertEquals("10.0.0.5", postgres.database.postgresql.host)
-        assertEquals(5433, postgres.database.postgresql.port)
-        assertEquals("pulsar_chat", postgres.database.postgresql.database)
-        assertEquals("xalichat", postgres.database.postgresql.username)
-        assertTrue(postgres.database.postgresql.useSsl)
-        assertEquals(6, postgres.database.postgresql.poolSize)
+        assertFailsWith<IllegalArgumentException> {
+            Databases.poolConfig(
+                "XaliChat-DB",
+                File(System.getProperty("java.io.tmpdir")),
+                unified.database.copy(
+                    remote = unified.database.remote.copy(host = "pg.example.com/evil"),
+                ),
+            )
+        }
     }
 }

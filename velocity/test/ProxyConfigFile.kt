@@ -1,12 +1,14 @@
-import mc.xalitoria.chat.velocity.LogDatabase
-import mc.xalitoria.chat.velocity.ProxyConfig
+import com.xalitoria.util.config.DatabaseConfig
 import java.nio.file.Files
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import mc.xalitoria.chat.velocity.LogDatabase
+import mc.xalitoria.chat.velocity.ProxyConfig
 
 class ProxyConfigFile {
     @Test
@@ -17,7 +19,8 @@ class ProxyConfigFile {
             ProxyConfig.load(file)
             val written = file.readText()
             assertTrue(written.isNotBlank())
-            assertTrue("postgresql:" in written)
+            assertTrue("remote:" in written)
+            assertFalse("  mysql:" in written)
             val mine = "# a note of the admin's\n{}\n"
             file.writeText(mine)
             ProxyConfig.load(file)
@@ -28,44 +31,113 @@ class ProxyConfigFile {
     }
 
     @Test
-    fun `LogDatabase configures read-only PostgreSQL pools and validates inputs`() {
+    fun `ProxyConfig decodes legacy blocks and LogDatabase configures PostgreSQL pools`() {
         val folder = Files.createTempDirectory("proxy-pg-config")
         try {
-            val pg = ProxyConfig.Database.Postgresql(
-                host = "pg.example.com",
-                port = 5432,
-                database = "xalichat",
-                username = "xalichat_ro",
-                password = "secret",
-                useSsl = true,
-                poolSize = 4,
+            val legacyFile = folder.resolve("legacy-mysql.yml")
+            legacyFile.writeText(
+                """
+                database:
+                  type: "mariadb"
+                  mysql:
+                    host: "db.example.com"
+                    port: 3307
+                    database: "xalichat"
+                    username: "xalichat_ro"
+                    password: "secret"
+                    use-ssl: true
+                    pool-size: 4
+                """
+                    .trimIndent(),
             )
-            val config = LogDatabase.poolConfig(ProxyConfig.Database(type = "postgresql", postgresql = pg), folder)
+            val legacy = ProxyConfig.load(legacyFile)
+            assertEquals("db.example.com", legacy.database.remote.host)
+            assertEquals(3307, legacy.database.remote.port)
+            assertEquals("xalichat_ro", legacy.database.remote.username)
+            assertEquals(4, legacy.database.remote.poolSize)
+            assertTrue(legacy.database.remote.useSsl)
+
+            val legacyPgFile = folder.resolve("legacy-pg.yml")
+            legacyPgFile.writeText(
+                """
+                database:
+                  type: "postgres"
+                  postgresql:
+                    host: "pg.example.com"
+                    database: "xalichat"
+                    password: "secret"
+                """
+                    .trimIndent(),
+            )
+            val legacyPg = ProxyConfig.load(legacyPgFile)
+            assertEquals(5432, legacyPg.database.remote.port)
+            assertEquals("postgres", legacyPg.database.remote.username)
+            assertEquals(3, legacyPg.database.remote.poolSize)
+
+            val remote =
+                DatabaseConfig.Remote(
+                    host = "pg.example.com",
+                    port = 5432,
+                    database = "xalichat",
+                    username = "xalichat_ro",
+                    password = "secret",
+                    useSsl = true,
+                    poolSize = 4,
+                )
+            val config =
+                LogDatabase.poolConfig(
+                    ProxyConfig.Database(type = "postgresql", remote = remote),
+                    folder,
+                )
             assertEquals("XaliChat-Logs", config.poolName)
-            assertEquals("jdbc:postgresql://pg.example.com:5432/xalichat?sslmode=verify-full", config.jdbcUrl)
+            assertEquals(
+                "jdbc:postgresql://pg.example.com:5432/xalichat?sslmode=verify-full",
+                config.jdbcUrl,
+            )
             assertEquals("org.postgresql.Driver", config.driverClassName)
             assertEquals("xalichat_ro", config.username)
             assertEquals("secret", config.password)
             assertEquals(4, config.maximumPoolSize)
             assertTrue(config.isReadOnly)
+            assertEquals("true", config.dataSourceProperties.getProperty("reWriteBatchedInserts"))
             assertEquals("org.postgresql.Driver", Class.forName(config.driverClassName).name)
 
-            val aliasConfig = LogDatabase.poolConfig(ProxyConfig.Database(type = "postgres", postgresql = pg.copy(useSsl = false)), folder)
-            assertEquals("jdbc:postgresql://pg.example.com:5432/xalichat?sslmode=disable", aliasConfig.jdbcUrl)
+            val aliasConfig =
+                LogDatabase.poolConfig(
+                    ProxyConfig.Database(type = "postgres", remote = remote.copy(useSsl = false)),
+                    folder,
+                )
+            assertEquals(
+                "jdbc:postgresql://pg.example.com:5432/xalichat?sslmode=disable",
+                aliasConfig.jdbcUrl,
+            )
 
             assertFailsWith<IllegalArgumentException> {
-                LogDatabase.poolConfig(ProxyConfig.Database(type = "postgresql", postgresql = pg.copy(port = 0)), folder)
+                val invalid =
+                    ProxyConfig.Database(type = "postgresql", remote = remote.copy(port = 0))
+                LogDatabase.poolConfig(invalid, folder)
             }
             assertFailsWith<IllegalArgumentException> {
-                LogDatabase.poolConfig(ProxyConfig.Database(type = "postgresql", postgresql = pg.copy(host = "bad/host")), folder)
+                val invalid =
+                    ProxyConfig.Database(
+                        type = "postgresql",
+                        remote = remote.copy(host = "bad/host"),
+                    )
+                LogDatabase.poolConfig(invalid, folder)
             }
             assertFailsWith<IllegalArgumentException> {
-                LogDatabase.poolConfig(ProxyConfig.Database(type = "postgresql", postgresql = pg.copy(database = "bad?db")), folder)
+                val invalid =
+                    ProxyConfig.Database(
+                        type = "postgresql",
+                        remote = remote.copy(database = "bad?db"),
+                    )
+                LogDatabase.poolConfig(invalid, folder)
             }
-            val unknown = assertFailsWith<IllegalArgumentException> {
-                LogDatabase.poolConfig(ProxyConfig.Database(type = "oracle"), folder)
-            }
-            assertTrue("postgresql" in (unknown.message ?: ""))
+            val unknown =
+                assertFailsWith<IllegalArgumentException> {
+                    LogDatabase.poolConfig(ProxyConfig.Database(type = "oracle"), folder)
+                }
+            assertTrue("postgresql" in unknown.message.orEmpty())
         } finally {
             folder.toFile().deleteRecursively()
         }

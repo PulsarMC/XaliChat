@@ -9,6 +9,7 @@ import com.xalitoria.chat.logs.ServerTable
 import com.xalitoria.chat.spy.SpyPriority
 import kotlinx.coroutines.runBlocking
 import mc.xalitoria.chat.velocity.ChatHistory
+import com.xalitoria.util.config.DatabaseConfig
 import mc.xalitoria.chat.velocity.LogDatabase
 import mc.xalitoria.chat.velocity.ProxyConfig
 import net.xalitoria.staff.history.HistoryQuery
@@ -198,7 +199,7 @@ class ChatHistories {
     @Test
     fun `real sqlite database serves chat, command and message logs with partial player matching and legacy servers schema`() {
         val dir = Files.createTempDirectory("xalichat-history")
-        val db = LogDatabase.connect(ProxyConfig.Database(type = "sqlite", tablePrefix = "xalichat_", sqlite = ProxyConfig.Database.Sqlite("test.db")), dir)
+        val db = LogDatabase.connect(ProxyConfig.Database(type = "sqlite", tablePrefix = "xalichat_", sqlite = DatabaseConfig.Sqlite("test.db")), dir)
         try {
             val senderUuid = id.toKotlinUuid()
             runBlocking {
