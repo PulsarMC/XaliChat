@@ -207,7 +207,7 @@ Players and staff can set or clear nicknames with `/nickname`:
 - **Where nicknames are stored**:
   - If **EssentialsX** is installed, XaliChat hands `/nickname` off to EssentialsX.
   - If EssentialsX is absent and **CMI** is installed, it hands `/nickname` off to CMI.
-  - Otherwise, XaliChat stores nicknames itself: inside your main `plugins/XaliChat/xalichat.db` when `database.type` is `sqlite`, inside a separate `plugins/XaliChat/nicknames.db` when using MariaDB/MySQL with `nickname.remote: false`, or inside the shared MariaDB/MySQL database when `nickname.remote: true`.
+  - Otherwise, XaliChat stores nicknames itself: inside your main `plugins/XaliChat/xalichat.db` when `database.type` is `sqlite`, inside a separate `plugins/XaliChat/nicknames.db` when using MariaDB/MySQL/PostgreSQL with `nickname.remote: false`, or inside the shared database when `nickname.remote: true`.
 - **Checks**: Spaces are blocked. Colors follow `xalichat.format.nickname.*` (or `.others.*`). Visible length cannot pass `nickname.max-length` (up to `64`). When `nickname.unique: true`, players cannot copy another player's nickname or real username.
 
 ## Spying and XaliStaff Tabs

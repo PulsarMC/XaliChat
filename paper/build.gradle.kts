@@ -34,6 +34,7 @@ dependencies {
     // Libraries the server downloads when the plugin loads (see loader.json); nothing declared here is shaded.
     api(libs.xali.util.paper)
     api(libs.xali.util.database)
+    api("org.postgresql:postgresql:42.7.15")
     api(libs.bundles.exposed)
     api(libs.xali.util.redis)
 

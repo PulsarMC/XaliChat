@@ -85,7 +85,7 @@ Want `announcements.yml` to sync automatically across every server and Velocity 
 
 ## Database Setup
 
-Choose SQLite (a single local file) for one server, or MariaDB/MySQL (a shared database server) for a multi-server network.
+Choose SQLite (a single local file) for one server, or MariaDB/MySQL/PostgreSQL (a shared database server) for a multi-server network.
 
 ### SQLite
 
@@ -101,13 +101,13 @@ database:
     filename: "xalichat.db"   # File stored inside plugins/XaliChat/
 ```
 
-### MariaDB / MySQL
+### MariaDB / MySQL / PostgreSQL
 
-On a multi-server network, use **MariaDB** or **MySQL** so ignores, personal silence settings, logs, and optional nicknames are shared across servers. Always replace placeholder passwords like `"change-me"` with a strong password of your own.
+On a multi-server network, use **MariaDB**, **MySQL**, or **PostgreSQL** so ignores, personal silence settings, logs, and optional nicknames are shared across servers. Always replace placeholder passwords like `"change-me"` with a strong password of your own.
 
 Paper servers need full table permissions (`CREATE`, `ALTER`, `SELECT`, `INSERT`, `UPDATE`, `DELETE`) so they can create and upgrade XaliChat's tables:
 
-**File:** `plugins/XaliChat/config.yml`
+**File:** `plugins/XaliChat/config.yml` (MariaDB / MySQL)
 ```yaml
 database:
   type: "mariadb"             # Use "mariadb" for MariaDB, or "mysql" for MySQL
@@ -123,9 +123,25 @@ database:
     pool-size: 10             # Maximum open database connections
 ```
 
+**File:** `plugins/XaliChat/config.yml` (PostgreSQL)
+```yaml
+database:
+  type: "postgresql"          # PostgreSQL driver ("postgres" is also accepted)
+  table-prefix: "xalichat_"   # Must match on all servers and Velocity
+  server-name: "survival"     # Unique name matching velocity.toml
+  postgresql:
+    host: "db.example.com"    # Database server address
+    port: 5432                # Default PostgreSQL port
+    database: "xalichat"      # Database name
+    username: "xalichat"      # Account with table-creation and read/write permissions
+    password: "change-me"     # Replace with your own strong password
+    use-ssl: false            # Set true to require encrypted TLS (sslmode=verify-full)
+    pool-size: 10             # Maximum open database connections
+```
+
 If Plan's web server or XaliStaff history runs on Velocity, point Velocity at the same XaliChat database (not Plan's database). Velocity only reads logs, so a read-only (`SELECT`) database account is enough:
 
-**File:** `plugins/xalichat/config.yml`
+**File:** `plugins/xalichat/config.yml` (MariaDB / MySQL)
 ```yaml
 database:
   type: "mariadb"
@@ -135,7 +151,22 @@ database:
     port: 3306
     database: "xalichat"
     username: "xalichat_ro"   # Read-only (SELECT) account is enough on Velocity
-    password: "change-me"     # Replace with your own strong password
+    password: "change-me"
+    use-ssl: false
+    pool-size: 3
+```
+
+**File:** `plugins/xalichat/config.yml` (PostgreSQL)
+```yaml
+database:
+  type: "postgresql"
+  table-prefix: "xalichat_"
+  postgresql:
+    host: "db.example.com"
+    port: 5432
+    database: "xalichat"
+    username: "xalichat_ro"   # Read-only (SELECT) account is enough on Velocity
+    password: "change-me"
     use-ssl: false
     pool-size: 3
 ```
@@ -148,7 +179,7 @@ database:
 - **`server-name`**: Give each server a unique name that matches `velocity.toml` and Plan.
 - **`table-prefix`**: Use letters, numbers, and underscores only (`[A-Za-z0-9_]*`). This setting only applies on startup — changing it creates a fresh set of empty tables after a restart.
 - **Tables created**: `<prefix>servers`, `<prefix>chat_log`, `<prefix>message_log`, `<prefix>command_log`, `<prefix>ignore`, `<prefix>setting`, and `<prefix>nickname`.
-- **Nicknames**: With SQLite, nicknames stay inside your main `xalichat.db` file. With MariaDB/MySQL, nicknames stay local in a separate `plugins/XaliChat/nicknames.db` file by default (`nickname.remote: false`) unless EssentialsX or CMI handles them. Set `nickname.remote: true` and restart to share nicknames in MariaDB/MySQL.
+- **Nicknames**: With SQLite, nicknames stay inside your main `xalichat.db` file. With MariaDB/MySQL/PostgreSQL, nicknames stay local in a separate `plugins/XaliChat/nicknames.db` file by default (`nickname.remote: false`) unless EssentialsX or CMI handles them. Set `nickname.remote: true` and restart to share nicknames in the remote database.
 - **Upgrade order**: Velocity only reads from the database and never creates or changes tables. Always start or upgrade at least one Paper server before starting Velocity after an update.
 
 ## Building from Source

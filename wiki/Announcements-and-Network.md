@@ -166,7 +166,7 @@ Every message between Velocity and Paper is signed with your Velocity forwarding
 |---|---|---|---|
 | Velocity plugin relay | Cross-server `/msg` and `/reply`, `/xgbroadcast`, `/xgannounce`, player list, proxy commands, spy priorities, `/xalichatv greload`. | Velocity modern forwarding + at least one online player on sending and receiving servers. | Signed with Velocity forwarding secret; messages expire after 60 seconds; client packets dropped. |
 | Redis | `announcements.yml` sync and Plan `log-pings`. | Shared Redis/Valkey reachable by all servers (works even on empty servers). | Not signed; protect with a password and private network. |
-| Shared database | Chat, command, and PM logs, server version check-ins, ignores, silence settings, optional shared nicknames. | MariaDB/MySQL reachable by Paper servers (and read-only by Velocity for Plan/XaliStaff). | Database login and optional TLS. |
+| Shared database | Chat, command, and PM logs, server version check-ins, ignores, silence settings, optional shared nicknames. | MariaDB, MySQL, or PostgreSQL reachable by Paper servers (and read-only by Velocity for Plan/XaliStaff). | Database login and optional TLS. |
 
 ## Chat Logging and `/chatlog`
 
