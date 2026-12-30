@@ -7,6 +7,7 @@ import com.charleskorn.kaml.YamlNull
 import com.charleskorn.kaml.YamlScalar
 import com.xalitoria.util.config.DatabaseConfig
 import com.xalitoria.util.config.DatabaseSettings
+import com.xalitoria.util.config.databaseType
 import com.xalitoria.util.redis.RedisConfig
 import kotlinx.serialization.InternalSerializationApi
 import kotlinx.serialization.KSerializer
@@ -249,7 +250,7 @@ data class MainConfig(
     /** The shared database settings, plus the name this server goes by in the servers table. */
     @Serializable
     data class Database(
-        @YamlComment("Database types: sqlite, mariadb or mysql. Use mariadb for MariaDB: it has its own driver.")
+        @YamlComment("Database types: sqlite, mariadb, mysql or postgresql. Use mariadb for MariaDB: it has its own driver.")
         override val type: String = "sqlite",
         @YamlComment("Prepended to every table name: letters, digits and underscores. Needs a restart; a new prefix means new, empty tables.")
         @SerialName("table-prefix")
@@ -260,7 +261,48 @@ data class MainConfig(
         override val sqlite: DatabaseConfig.Sqlite = DatabaseConfig.Sqlite("xalichat.db"),
         @YamlComment("MariaDB/MySQL connection settings")
         override val mysql: DatabaseConfig.Mysql = DatabaseConfig.Mysql(database = "xalichat"),
-    ) : DatabaseSettings
+        @YamlComment("PostgreSQL connection settings")
+        val postgresql: Postgresql = Postgresql(),
+    ) : DatabaseSettings {
+        /** PostgreSQL connection settings. */
+        @Serializable
+        data class Postgresql(
+            val host: String = "localhost",
+            val port: Int = 5432,
+            val database: String = "xalichat",
+            val username: String = "postgres",
+            val password: String = "",
+            @SerialName("use-ssl")
+            val useSsl: Boolean = false,
+            @SerialName("pool-size")
+            val poolSize: Int = 10,
+        ) {
+            fun jdbcUrl(): String {
+                require(port in 1..65535) { "database.postgresql.port must be between 1 and 65535" }
+                require(isSafeJdbc(host, FORBIDDEN_HOST_CHARS)) { "database.postgresql.host contains forbidden JDBC characters" }
+                require(isSafeJdbc(database, FORBIDDEN_DATABASE_CHARS)) { "database.postgresql.database contains forbidden JDBC characters" }
+                return "jdbc:postgresql://$host:$port/$database?sslmode=${if (useSsl) "verify-full" else "disable"}"
+            }
+        }
+
+        val isPostgresql: Boolean
+            get() = type.trim().lowercase() in POSTGRESQL_TYPES
+
+        val isRemote: Boolean
+            get() = isPostgresql || databaseType.isRemote
+
+        companion object {
+            private val POSTGRESQL_TYPES = setOf("postgresql", "postgres")
+            private const val FORBIDDEN_HOST_CHARS = "/?&#@\\(),=;'\""
+            private const val FORBIDDEN_DATABASE_CHARS = "/?&#@\\(),=;'\":[]"
+
+            private fun isSafeJdbc(value: String, forbidden: String): Boolean {
+                if (value.isBlank()) return false
+                for (c in value) if (c in forbidden || c.isWhitespace() || c.isISOControl()) return false
+                return true
+            }
+        }
+    }
 
     /** Interactive chat token toggles, configurable placeholder lists, snapshot replacements, and custom replacements. */
     @Serializable(with = InteractiveChatSerializer::class)

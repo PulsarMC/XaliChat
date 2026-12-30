@@ -58,7 +58,7 @@ data class ProxyConfig(
     /** Read-only database connection settings for querying shared chat/command/message logs from Velocity. */
     @Serializable
     data class Database(
-        @YamlComment("Database types: sqlite, mariadb or mysql. Use mariadb for MariaDB: it has its own driver. Servers sharing a network use one of the two server types; sqlite is a file next to the proxy.")
+        @YamlComment("Database types: sqlite, mariadb, mysql or postgresql. Use mariadb for MariaDB: it has its own driver. Servers sharing a network use one of the server types; sqlite is a file next to the proxy.")
         val type: String = "mariadb",
         @SerialName("table-prefix")
         @YamlComment("As on the servers: letters, digits and underscores.")
@@ -66,6 +66,8 @@ data class ProxyConfig(
         val sqlite: Sqlite = Sqlite(),
         @YamlComment("MariaDB/MySQL connection settings")
         val mysql: Mysql = Mysql(),
+        @YamlComment("PostgreSQL connection settings")
+        val postgresql: Postgresql = Postgresql(),
     ) {
         /** SQLite database file settings. */
         @Serializable
@@ -78,6 +80,21 @@ data class ProxyConfig(
             val port: Int = 3306,
             val database: String = "xalichat",
             val username: String = "root",
+            val password: String = "",
+            @SerialName("use-ssl")
+            val useSsl: Boolean = false,
+            @SerialName("pool-size")
+            @YamlComment("Connections kept open for the log page; a few are plenty.")
+            val poolSize: Int = 3,
+        )
+
+        /** PostgreSQL connection settings. */
+        @Serializable
+        data class Postgresql(
+            val host: String = "localhost",
+            val port: Int = 5432,
+            val database: String = "xalichat",
+            val username: String = "postgres",
             val password: String = "",
             @SerialName("use-ssl")
             val useSsl: Boolean = false,

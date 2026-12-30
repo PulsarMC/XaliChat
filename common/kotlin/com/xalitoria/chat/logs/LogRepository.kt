@@ -13,6 +13,7 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.core.like
+import org.jetbrains.exposed.v1.core.longLiteral
 import org.jetbrains.exposed.v1.core.lowerCase
 import org.jetbrains.exposed.v1.core.max
 import org.jetbrains.exposed.v1.core.min
@@ -265,7 +266,8 @@ object LogRepository {
 
         /** Matching rows per stretch of [size] milliseconds, by the start of the stretch. */
         fun counts(filter: LogFilter, size: Long, serverId: Int?): Map<Long, Long> {
-            val start = timestamp - (timestamp % size)
+            // Literal size keeps SELECT and GROUP BY expressions identical on PostgreSQL, which rejects distinct JDBC parameters.
+            val start = timestamp - (timestamp % longLiteral(size))
             val n = id.count()
             val conditions = conditions(filter, serverId)
             return table.select(start, n).where { if (conditions.isEmpty()) Op.TRUE else conditions.compoundAnd() }.groupBy(start)

@@ -11,7 +11,7 @@
 - **Character filter** — Optionally warn, clean, or block special characters outside a standard English keyboard while keeping custom server icons working.
 - **Staff spying** — Moderators can watch live commands (`/commandspy`) and private messages (`/socialspy`) with rank-based privacy levels and optional XaliStaff client tabs.
 - **Scheduled and manual announcements** — Send timed reminders or run console commands with conditions and delays. Sync `announcements.yml` across servers with Redis while keeping your comments untouched.
-- **Searchable chat logs** — Save public chat, commands, and optional private messages to SQLite, MariaDB, or MySQL. Search chat in game with `/chatlog`, or browse logs on the web with Plan.
+- **Searchable chat logs** — Save public chat, commands, and optional private messages to SQLite, MariaDB, MySQL, or PostgreSQL. Search chat in game with `/chatlog`, or browse logs on the web with Plan.
 - **Extra packet colors (`protocolor`)** — Optionally color tab lists, scoreboards, boss bars, titles, item text, and entity names using PacketEvents or ProtocolLib.
 
 ## Requirements
@@ -66,7 +66,7 @@
 
    Hovering over `[Diamond Sword]` shows the item tooltip. Clicking `[Inventory]` opens a safe read-only copy of Steve's inventory.
 
-4. Running a Velocity network? Put `xali-chat-<version>-velocity.jar` into Velocity's `plugins/` folder, match your Velocity forwarding secrets, and set up shared MariaDB/MySQL and Redis. Restart after changing `database`, `command-overrides`, `plan`, or `nickname.enable`.
+4. Running a Velocity network? Put `xali-chat-<version>-velocity.jar` into Velocity's `plugins/` folder, match your Velocity forwarding secrets, and set up shared MariaDB/MySQL/PostgreSQL and Redis. Restart after changing `database`, `command-overrides`, `plan`, or `nickname.enable`.
 
 See [Installation](Installation) for full single-server and multi-server setup steps.
 

@@ -24,6 +24,7 @@ dependencies {
     api(libs.exposed.core)
     api(libs.exposed.jdbc)
     api(libs.bundles.database)
+    api("org.postgresql:postgresql:42.7.15")
     compileOnly(libs.velocity.api)
     compileOnly(libs.plan) { isTransitive = false }
     compileOnly(libs.premiumvanish.api)

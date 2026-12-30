@@ -8,8 +8,9 @@ import com.xalitoria.chat.logs.ServerTable
 import com.xalitoria.util.database.Databases
 import com.xalitoria.util.database.inTransaction
 import com.xalitoria.util.config.DatabaseConfig
-import com.xalitoria.util.config.databaseType
+import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
+import java.io.File
 import mc.xalitoria.chat.paper.XaliChat
 import mc.xalitoria.chat.paper.XaliChat.Companion.debug
 import mc.xalitoria.chat.paper.data.config.MainConfig
@@ -47,12 +48,29 @@ object DatabaseManager {
     fun tableName(name: String): String = tablePrefix + name
 
     fun connect(plugin: XaliChat, config: MainConfig.Database, nickname: MainConfig.Nickname = MainConfig.Nickname()) {
-        val source = Databases.openPool("XaliChat-DB", plugin.dataFolder, config)
+        val source = openPool("XaliChat-DB", plugin.dataFolder, config)
         // A shared database only holds nicknames when asked to; otherwise they stay in a local file.
-        val local = if (config.databaseType.isRemote && !nickname.remote) {
+        val local = if (config.isRemote && !nickname.remote) {
             Databases.openPool("XaliChat-Nicknames", plugin.dataFolder, DatabaseConfig(sqlite = DatabaseConfig.Sqlite(LOCAL_NICKNAMES)))
         } else null
         attach(source, config, local, plugin.pluginMeta.version)
+    }
+
+    internal fun openPool(poolName: String, dataFolder: File, config: MainConfig.Database): HikariDataSource {
+        if (!config.isPostgresql) return Databases.openPool(poolName, dataFolder, config)
+        return HikariDataSource(postgresqlPoolConfig(poolName, config.postgresql))
+    }
+
+    internal fun postgresqlPoolConfig(poolName: String, pg: MainConfig.Database.Postgresql): HikariConfig = HikariConfig().apply {
+        this.poolName = poolName
+        jdbcUrl = pg.jdbcUrl()
+        driverClassName = "org.postgresql.Driver"
+        username = pg.username
+        password = pg.password
+        maximumPoolSize = pg.poolSize.coerceAtLeast(1)
+        keepaliveTime = 300_000L
+        connectionTimeout = 10_000L
+        addDataSourceProperty("reWriteBatchedInserts", "true")
     }
 
     /**
